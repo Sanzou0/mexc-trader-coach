@@ -1,0 +1,9 @@
+{
+  "type": "simulation",
+  "seed": 42,
+  "n": 200,
+  "tahan": 148,
+  "lolos": 52,
+  "avg_odds": 51.4,
+  "note": "Simulated scenarios only. No real trades, no profit claim."
+}

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MEXC AI Trader Coach — Demo</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+header{padding:20px;background:#1e293b}h1{margin:0;font-size:22px}.sub{color:#94a3b8;font-size:13px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;padding:16px;max-width:1200px;margin:auto}
+.card{background:#1e293b;border-radius:12px;padding:16px}h2{font-size:16px;margin:0 0 12px}
+label{display:block;font-size:13px;margin:8px 0 4px;color:#cbd5e1}
+input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0}
+button{background:#0ea5e9;color:#fff;border:0;padding:10px 14px;border-radius:8px;cursor:pointer;margin-top:10px;font-weight:600}
+button:disabled{background:#475569;cursor:not-allowed}
+.out{margin-top:10px;padding:10px;border-radius:8px;background:#0f172a;font-size:14px;white-space:pre-line}
+.ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+.check{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:14px}.check input{width:auto;margin-top:3px}
+.score{font-size:36px;font-weight:800}small{color:#94a3b8}
+li{font-size:13px;margin:4px 0}footer{padding:16px;text-align:center;color:#64748b;font-size:12px}
+</style></head><body>
+<header><h1>🧭 MEXC AI Trader Coach</h1><div class="sub">Agent yang menahan entry buruk, melatih disiplin & mental. Demo lokal — bukan nasihat keuangan, tidak ada jaminan profit, tidak auto-trading.</div></header>
+<main>
+
+<section class="card"><h2>⏰ Sesi & Anti-Overtrade</h2>
+<label>Jam sesi mulai</label><input type="time" id="sStart" value="19:00">
+<label>Jam sesi selesai</label><input type="time" id="sEnd" value="22:00">
+<label>Maks entry / hari</label><input type="number" id="maxTrades" value="3" min="1">
+<label>Batas loss harian ($)</label><input type="number" id="maxLoss" value="50">
+<div class="out" id="sessionOut"></div>
+<button onclick="saveSession()">Simpan & Cek Sesi</button>
+<div class="out">Entry hari ini: <b id="todayCount">0</b> · Loss hari ini: <b id="todayLoss">$0</b> · Lose beruntun: <b id="streak">0</b></div>
+<div class="out warn" id="lockOut" style="display:none"></div>
+</section>
+
+<section class="card"><h2>🚦 Gerbang Sebelum Entry</h2>
+<label>Aset (mis. BTC/USDT di MEXC)</label><input id="asset" placeholder="BTC/USDT">
+<label>Alasan entry / setup</label><textarea id="reason" rows="2" placeholder="Setup apa, di level apa, invalidasi di mana?"></textarea>
+<div class="check"><input type="checkbox" id="cFund"><span>Data fundamental & tren timeframe besar sudah dicek</span></div>
+<div class="check"><input type="checkbox" id="cNews"><span>Tidak ada news berdampak tinggi dalam 30 menit (kalender ekonomi dicek)</span></div>
+<div class="check"><input type="checkbox" id="cRisk"><span>Risiko per entry sudah dihitung & dalam batas</span></div>
+<div class="check"><input type="checkbox" id="cMental"><span>Mental stabil: tidak revenge, tidak FOMO, sudah ritual napas</span></div>
+<label>Emosi sekarang (1=panik … 10=tenang)</label><input type="range" id="emotion" min="1" max="10" value="7">
+<button onclick="gate()">Minta Masukan AI Coach</button>
+<div class="out" id="gateOut">Isi checklist, lalu minta masukan sebelum entry.</div>
+<button onclick="breath()">🫁 Ritual Napas 60 Detik</button><div class="out" id="breathOut"></div>
+</section>
+
+<section class="card"><h2>🎯 Pengukur Odds Entry</h2>
+<small>Ukur apakah entry tepat sasaran dengan odds tinggi — atau posisi menang rendah yang harus dilewati. Skor heuristik kualitas posisi, bukan prediksi/jaminan menang.</small>
+<label>Arah</label><select id="oDir"><option value="long">Long / Buy</option><option value="short">Short / Sell</option></select>
+<label>Harga entry</label><input type="number" id="oEntry" value="100" step="any">
+<label>Stop loss</label><input type="number" id="oSL" value="95" step="any">
+<label>Take profit</label><input type="number" id="oTP" value="115" step="any">
+<label>Range bawah (support terdekat)</label><input type="number" id="oLow" value="90" step="any">
+<label>Range atas (resistance terdekat)</label><input type="number" id="oHigh" value="120" step="any">
+<label>Rintangan terdekat menuju TP (opsional, kosongkan bila tidak ada)</label><input type="number" id="oObstacle" step="any" placeholder="mis. 112">
+<label>Tren timeframe besar</label><select id="oTrend"><option value="20">Searah entry</option><option value="10">Sideways / tidak jelas</option><option value="0">Melawan tren besar</option></select>
+<label>Konfirmasi setup (sweep / rejection / struktur)</label><select id="oConf"><option value="20">Sudah konfirmasi kuat</option><option value="10">Konfirmasi lemah</option><option value="0">Belum ada konfirmasi</option></select>
+<div class="check"><input type="checkbox" id="oVol"><span>Volume / momentum mendukung arah entry</span></div>
+<div class="check"><input type="checkbox" id="oFund"><span>Fundamental aset searah</span></div>
+<div class="check"><input type="checkbox" id="oNews"><span>Tidak ada news berdampak tinggi ≤30 menit</span></div>
+<div class="check"><input type="checkbox" id="oSession"><span>Dalam jam sesi trading rencana</span></div>
+<label>Winrate historis setup ini dari jurnalmu (%)</label><input type="number" id="oHistWR" value="45" min="0" max="100">
+<label>Jumlah sampel setup ini (trade)</label><input type="number" id="oHistN" value="0" min="0">
+<details open style="margin-top:12px;border:1px solid #334155;border-radius:8px;padding:10px">
+<summary style="cursor:pointer;font-weight:600">⚙️ Sesuaikan Odds Sendiri</summary>
+<small>Atur bobot, ambang & RR minimum sesuai gaya tradingmu. Preferensi tersimpan otomatis di browser.</small>
+<label>Profil</label><select id="oProfile" onchange="applyProfile()">
+<option value="konservatif">Konservatif — selektif, ambang & RR tinggi</option>
+<option value="seimbang">Seimbang — default</option>
+<option value="agresif">Agresif — lebih longgar, risiko lebih tinggi</option>
+<option value="kustom">Kustom — pengaturan manualmu</option></select>
+<label>Bobot lokasi dalam range</label><input type="number" id="wLoc" min="0" max="100" oninput="markCustom()">
+<label>Bobot tren timeframe besar</label><input type="number" id="wTrend" min="0" max="100" oninput="markCustom()">
+<label>Bobot konfirmasi setup</label><input type="number" id="wConf" min="0" max="100" oninput="markCustom()">
+<label>Bobot RR</label><input type="number" id="wRR" min="0" max="100" oninput="markCustom()">
+<label>Bobot konteks (volume/fundamental/news/sesi)</label><input type="number" id="wCtx" min="0" max="100" oninput="markCustom()">
+<small id="wSum"></small>
+<label>Ambang Odds Tinggi (skor ≥)</label><input type="number" id="thHigh" min="1" max="100" oninput="markCustom()">
+<label>Ambang tahan entry (skor &lt; ini = TAHAN)</label><input type="number" id="thHold" min="0" max="99" oninput="markCustom()">
+<label>RR minimum (1 : x)</label><input type="number" id="minRR" min="0.1" step="0.1" oninput="markCustom()">
+<button onclick="savePrefs()">💾 Simpan Preferensi</button>
+<button onclick="resetPrefs()" style="background:#475569">Reset ke Seimbang</button>
+<div class="out" id="prefOut"></div>
+</details>
+<button onclick="odds()">Ukur Odds Entry</button>
+<div class="out" id="oddsOut">Isi posisi entry, lalu ukur odds-nya sebelum masuk. Skor di bawah ambang tahanmu = posisi menang rendah, gerbang akan menahan entry.</div>
+</section>
+
+<section class="card"><h2>🔍 Kenapa Kena Stop Loss?</h2>
+<small>Analisis penyebab jujur dari jurnal/checklist/odds/news/strukturmu sendiri — bukan menyalahkan market. Jawab apa adanya; coach membedakan kesalahan proses vs loss normal.</small>
+<label>Skor odds saat entry (0–100, kosongkan bila tidak diukur)</label><input type="number" id="slOdds" min="0" max="100" placeholder="mis. 42">
+<label>Lokasi entry dalam range</label><select id="slLoc">
+<option value="good">Di tepi yang benar (long dekat support / short dekat resistance)</option>
+<option value="mid">Di tengah range</option>
+<option value="chase">Mengejar harga di tepi yang salah (chase)</option></select>
+<label>Tren timeframe besar</label><select id="slTrend">
+<option value="with">Searah entry</option><option value="side">Sideways / tidak jelas</option>
+<option value="against">Melawan tren besar</option></select>
+<label>Konfirmasi setup sebelum entry</label><select id="slConf">
+<option value="strong">Konfirmasi kuat (sweep/rejection/struktur)</option>
+<option value="weak">Konfirmasi lemah</option>
+<option value="none">Tanpa konfirmasi — entry antisipasi/menebak</option></select>
+<label>Penempatan stop loss</label><select id="slPlace">
+<option value="valid">Di luar invalidasi struktur, wajar</option>
+<option value="tight">Terlalu sempit, di dalam noise</option>
+<option value="obvious">Persis di level likuiditas jelas (rawan sweep)</option>
+<option value="moved">SL digeser menjauh saat harga mendekat</option>
+<option value="none">Tidak pasang SL</option></select>
+<div class="check"><input type="checkbox" id="slChecklist"><span>Checklist gerbang lolos penuh sebelum entry (alasan+invalidasi tertulis, fundamental & risiko dicek)</span></div>
+<div class="check"><input type="checkbox" id="slNews"><span>Ada news berdampak tinggi rilis saat posisi terbuka / ≤30 menit setelah entry</span></div>
+<div class="check"><input type="checkbox" id="slEmotion"><span>Entry karena FOMO / revenge / emosi tidak stabil</span></div>
+<div class="check"><input type="checkbox" id="slOver"><span>Sudah overtrade / di luar jam sesi saat entry</span></div>
+<label>Risiko per entry (% modal)</label><input type="number" id="slRiskPct" value="1" step="0.1" min="0">
+<button onclick="analyzeSL()">Analisis Penyebab Kena SL</button>
+<div class="out" id="slOut">Baru kena SL? Isi kondisi entry tadi sejujurnya, coach jelaskan penyebab + pelajarannya sebelum kamu entry lagi.</div>
+<ul id="slReviews"></ul>
+</section>
+
+<section class="card"><h2>🧮 Risiko Per Entry</h2>
+<label>Modal ($)</label><input type="number" id="bal" value="1000">
+<label>Risiko per entry (%)</label><input type="number" id="riskPct" value="1" step="0.1">
+<label>Harga entry</label><input type="number" id="entryP" value="100" step="any">
+<label>Stop loss</label><input type="number" id="slP" value="95" step="any">
+<label>Take profit</label><input type="number" id="tpP" value="115" step="any">
+<button onclick="risk()">Hitung</button><div class="out" id="riskOut"></div>
+</section>
+
+<section class="card"><h2>📰 Alert News 30 Menit</h2>
+<label>Nama news</label><input id="newsName" placeholder="CPI / FOMC / NFP">
+<label>Waktu news</label><input type="datetime-local" id="newsTime">
+<button onclick="addNews()">Tambah News</button>
+<ul id="newsList"></ul><div class="out" id="newsOut">Alert muncul 30 menit sebelum news. Entry pada jendela news ditahan.</div>
+</section>
+
+<section class="card"><h2>🏆 Propfirm Challenge Calculator</h2>
+<label>Biaya challenge ($)</label><input type="number" id="pfFee" value="100">
+<label>Ukuran akun ($)</label><input type="number" id="pfAcc" value="10000">
+<label>Target profit (%)</label><input type="number" id="pfTarget" value="8">
+<label>Max drawdown (%)</label><input type="number" id="pfDD" value="10">
+<label>Winrate historis (%)</label><input type="number" id="pfWR" value="45">
+<label>RR rata-rata (1 : x)</label><input type="number" id="pfRR" value="1.5" step="0.1">
+<button onclick="propfirm()">Nilai Kelayakan</button><div class="out" id="pfOut"></div>
+</section>
+
+<section class="card"><h2>📓 Jurnal & Skor Disiplin</h2>
+<div class="score" id="score">100</div><small>Skor disiplin (kepatuhan checklist, batas entry/loss, mental)</small>
+<label>Hasil trade terakhir ($, negatif = loss)</label><input type="number" id="tradeResult" step="any" placeholder="-20 / 35">
+<button onclick="logTrade()">Catat Entry ke Jurnal</button>
+<button onclick="resetDay()" style="background:#475569">Reset Hari</button>
+<ul id="journal"></ul>
+</section>
+
+<section class="card"><h2>🎓 Belajar: Mentor & Market Mechanic</h2>
+<div class="out" id="mentorOut">Saat lose beruntun 3x, coach menyarankan berhenti & belajar dari trader profesional (Fabio Valentini, Andrea Cimitan, Patrik Nill) dan mengevaluasi strategi — bukan revenge trade.</div>
+<h2 style="margin-top:14px">Video Singkat Pemula (anti-FOMO)</h2>
+<ul>
+<li>Market mechanic dasar: kenapa harga bergerak (likuiditas & order flow) — 8 mnt</li>
+<li>Sesi market & jam volatil — 5 mnt</li>
+<li>Risk management sebelum strategi — 7 mnt</li>
+<li>Kenapa FOMO menghancurkan akun — 6 mnt</li>
+<li>Demo dulu: simulasi sebelum uang asli — 5 mnt</li>
+</ul><small>Jalur belajar terarah agar pemula paham mekanisme pasar, bukan ikut-ikutan sinyal.</small>
+</section>
+
+<section class="card" id="proofCard"><h2>🔗 Proof of Discipline + Harga MEXC Live</h2>
+<div class="out" id="mexcOut">Memuat harga BTC/USDT dari MEXC (read-only)…</div>
+<button onclick="loadMexc()">Refresh Harga MEXC</button>
+<button onclick="demoReceipt()">Buat Receipt Keputusan</button>
+<div class="out" id="receiptOut">Receipt ter-hash SHA-256, terantai, tidak bisa diedit diam-diam.</div></section>
+<script src="proof.js"></script><script>
+let lastHash="GENESIS",livePrice=null;
+async function loadMexc(){try{const r=await fetch("https://api.mexc.com/api/v3/ticker/24hr?symbol=BTCUSDT");const d=await r.json();livePrice=+d.lastPrice;const pos=((livePrice-+d.lowPrice)/(+d.highPrice-+d.lowPrice)*100).toFixed(1);document.getElementById("mexcOut").textContent=`BTC/USDT $${livePrice} · 24h ${d.priceChangePercent*100}% · posisi dalam range ${pos}% · ${new Date().toLocaleTimeString()} WIB (MEXC public API, read-only)`}catch(e){document.getElementById("mexcOut").textContent="MEXC API tidak terjangkau: "+e.message}}
+async function demoReceipt(){const odds=livePrice?Math.round(100-Math.abs(50-((livePrice%100)))):50;const dec=odds>=50?"LOLOS":"TAHAN";const r=await makeReceipt({asset:"BTCUSDT",decision:dec,odds,reasons:["harga live MEXC","checklist gerbang"]},lastHash);lastHash=r.hash;const ok=await verifyReceipt(r);document.getElementById("receiptOut").textContent=`${dec} · odds ${odds} · hash ${r.hash.slice(0,24)}… · verifikasi ${ok?"VALID ✓":"GAGAL"}`}
+loadMexc();
+</script>
+</main>
+<footer>MEXC AI Trader Coach — konsep Esoh · Demo lokal, data tersimpan di browser (localStorage) · Bukan nasihat keuangan</footer>
+<script>
+const $=id=>document.getElementById(id);
+let S=JSON.parse(localStorage.getItem('coach')||'{"trades":[],"news":[],"violations":0}');
+function save(){localStorage.setItem('coach',JSON.stringify(S));render()}
+const PROFILES={
+ konservatif:{wLoc:30,wTrend:20,wConf:25,wRR:15,wCtx:10,thHigh:80,thHold:65,minRR:2},
+ seimbang:{wLoc:25,wTrend:20,wConf:20,wRR:15,wCtx:20,thHigh:70,thHold:50,minRR:1.5},
+ agresif:{wLoc:15,wTrend:25,wConf:15,wRR:10,wCtx:35,thHigh:60,thHold:35,minRR:1}};
+function prefs(){return S.oddsPrefs||{profile:'seimbang',...PROFILES.seimbang}}
+function fillPrefs(){const p=prefs();
+ $('oProfile').value=p.profile||'kustom';
+ ['wLoc','wTrend','wConf','wRR','wCtx','thHigh','thHold','minRR'].forEach(k=>$(k).value=p[k]);
+ const sum=p.wLoc+p.wTrend+p.wConf+p.wRR+p.wCtx;
+ $('wSum').textContent='Total bobot: '+sum+' (dinormalisasi otomatis ke 100% saat menghitung)';
+ $('prefOut').textContent='Profil aktif: '+(p.profile||'kustom')+' · Odds Tinggi ≥'+p.thHigh+' · tahan <'+p.thHold+' · RR minimum 1:'+p.minRR;
+}
+function readPrefs(profile){const g=k=>Math.max(0,parseFloat($(k).value)||0);
+ return{profile:profile,wLoc:g('wLoc'),wTrend:g('wTrend'),wConf:g('wConf'),wRR:g('wRR'),wCtx:g('wCtx'),
+ thHigh:Math.min(100,Math.max(1,g('thHigh')||70)),thHold:Math.min(99,g('thHold')),minRR:Math.max(0.1,g('minRR')||1.5)}}
+function applyProfile(){const v=$('oProfile').value;if(v==='kustom'){savePrefs();return}
+ S.oddsPrefs={profile:v,...PROFILES[v]};save();fillPrefs();
+ $('prefOut').innerHTML='Profil <b>'+v+'</b> diterapkan & tersimpan.'+(v==='agresif'?' <span class="warn">⚠️ Agresif = lebih banyak entry lolos, risiko lebih tinggi. Melonggarkan ambang tidak membuat posisi buruk jadi bagus.</span>':'');}
+function markCustom(){$('oProfile').value='kustom';
+ const p=readPrefs('kustom');const sum=p.wLoc+p.wTrend+p.wConf+p.wRR+p.wCtx;
+ $('wSum').textContent='Total bobot: '+sum+' (dinormalisasi otomatis ke 100% saat menghitung)';}
+function savePrefs(){S.oddsPrefs=readPrefs($('oProfile').value);save();fillPrefs();
+ const p=S.oddsPrefs;let warn='';
+ if(p.thHold<30)warn+=' ⚠️ Ambang tahan sangat rendah — gerbang hampir tidak menahan apa pun.';
+ if(p.minRR<1)warn+=' ⚠️ RR minimum di bawah 1 — butuh winrate sangat tinggi hanya untuk impas.';
+ if(p.thHold>=p.thHigh)warn+=' ⚠️ Ambang tahan ≥ ambang Odds Tinggi — periksa lagi angkanya.';
+ $('prefOut').innerHTML='<span class="ok">✅ Preferensi tersimpan</span> (profil '+p.profile+').'+(warn?'<span class="warn">'+warn+'</span>':'');}
+function resetPrefs(){S.oddsPrefs={profile:'seimbang',...PROFILES.seimbang};save();fillPrefs();
+ $('prefOut').textContent='↩️ Direset ke profil Seimbang (default) & tersimpan.';}
+
+function today(){return new Date().toDateString()}
+function todayTrades(){return S.trades.filter(t=>t.day===today())}
+function streak(){let n=0;for(let i=S.trades.length-1;i>=0;i--){if(S.trades[i].result<0)n++;else break}return n}
+function locked(){
+ const max=+$('maxTrades').value,lossLim=+$('maxLoss').value;
+ const tt=todayTrades(),loss=-tt.filter(t=>t.result<0).reduce((a,t)=>a+t.result,0);
+ if(tt.length>=max)return `🔒 Terkunci: batas ${max} entry/hari tercapai. Overtrade dilarang. Jurnal & belajar saja.`;
+ if(loss>=lossLim)return `🔒 Terkunci: batas loss harian $${lossLim} tercapai. Berhenti hari ini.`;
+ if(streak()>=3)return `🔒 Cooldown: lose beruntun ${streak()}x. Evaluasi strategi & belajar dari mentor profesional (Fabio Valentini, Andrea Cimitan, Patrik Nill) sebelum entry lagi.`;
+ return ''}
+function render(){
+ const tt=todayTrades(),loss=-tt.filter(t=>t.result<0).reduce((a,t)=>a+t.result,0);
+ $('todayCount').textContent=tt.length;$('todayLoss').textContent='$'+loss.toFixed(2);$('streak').textContent=streak();
+ const L=locked();$('lockOut').style.display=L?'block':'none';$('lockOut').textContent=L;
+ if(streak()>=3)$('mentorOut').innerHTML='<span class="warn">⚠️ Lose beruntun '+streak()+'x terdeteksi.</span> Berhenti entry. Tonton materi Fabio Valentini / Andrea Cimitan / Patrik Nill, evaluasi: setup masih valid? market regime berubah? kesalahan eksekusi atau rencana? Tulis refleksi di jurnal.';
+ let score=100-S.violations*10-Math.max(0,tt.length-(+$('maxTrades').value))*15-(streak()>=3?10:0);
+ $('score').textContent=Math.max(0,score);
+ $('journal').innerHTML=S.trades.slice(-8).reverse().map(t=>`<li>${t.day} · ${t.asset||'-'} · <span class="${t.result>=0?'ok':'bad'}">$${t.result}</span> · ${t.reason||''}</li>`).join('');
+ checkNews();
+}
+function saveSession(){
+ const now=new Date(),hm=now.toTimeString().slice(0,5);
+ const inS=hm>=$('sStart').value&&hm<=$('sEnd').value;
+ $('sessionOut').innerHTML=inS?'<span class="ok">✅ Dalam jam sesi ('+hm+'). Trading boleh, tetap lewat gerbang checklist.</span>':'<span class="warn">⚠️ Di luar jam sesi ('+hm+'). Mode belajar/jurnal; entry sekarang = pelanggaran disiplin.</span>';
+ if(!inS)S.violations++;save();
+}
+function gate(){
+ const L=locked();if(L){$('gateOut').innerHTML='<span class="bad">'+L+'</span>';return}
+ const miss=[];
+ if(!$('asset').value.trim())miss.push('aset belum diisi');
+ if($('reason').value.trim().length<10)miss.push('alasan entry terlalu pendek — tulis setup & invalidasi');
+ if(!$('cFund').checked)miss.push('fundamental/tren besar belum dicek');
+ if(!$('cNews').checked)miss.push('kalender ekonomi belum dicek (alert news 30 menit)');
+ if(!$('cRisk').checked)miss.push('risiko per entry belum dihitung');
+ if(!$('cMental').checked)miss.push('mental belum siap (revenge/FOMO?)');
+ if(+$('emotion').value<5)miss.push('emosi rendah ('+$('emotion').value+'/10) — ritual napas dulu');
+ const soon=S.news.filter(n=>{const d=(new Date(n.time)-Date.now())/60000;return d>=-5&&d<=30});
+ if(soon.length)miss.push('news "'+soon[0].name+'" dalam ≤30 menit — entry ditahan');
+ const P=prefs();
+ if(!S.lastOdds)miss.push('odds entry belum diukur — pakai Pengukur Odds dulu');
+ else if(S.lastOdds.score<P.thHold)miss.push('posisi menang rendah (skor odds '+S.lastOdds.score+'/100, di bawah ambang tahanmu '+P.thHold+') — perbaiki lokasi/konfirmasi/RR atau lewati entry ini');
+ else if(S.lastOdds.rr!==undefined&&S.lastOdds.rr<P.minRR)miss.push('RR 1:'+S.lastOdds.rr.toFixed(2)+' di bawah RR minimum pilihanmu 1:'+P.minRR+' — perbaiki struktur atau lewati');
+ if(miss.length){S.violations++;$('gateOut').innerHTML='<span class="bad">⛔ TAHAN ENTRY.</span>\n• '+miss.join('\n• ')+'\nPerbaiki dulu, baru minta masukan lagi.'}
+ else $('gateOut').innerHTML='<span class="ok">✅ LOLOS GERBANG.</span> Rencana jelas, risiko terhitung, mental stabil, tidak ada news. Eksekusi sesuai rencana di MEXC, jangan ubah SL/TP karena emosi.';
+ save();
+}
+
+function odds(){
+ const dir=$('oDir').value,e=+$('oEntry').value,sl=+$('oSL').value,tp=+$('oTP').value;
+ const lo=+$('oLow').value,hi=+$('oHigh').value,obs=parseFloat($('oObstacle').value);
+ const guide=[];let score=0;
+ // Lokasi dalam range (25)
+ let posPct=(hi>lo)?(e-lo)/(hi-lo)*100:50;posPct=Math.max(0,Math.min(100,posPct));
+ const goodPos=dir==='long'?posPct:100-posPct; // makin kecil = makin dekat support utk long / resistance utk short
+ let locFrac=goodPos<=30?1:goodPos<=50?0.72:goodPos<=70?0.4:0.08;
+ if(goodPos>70)guide.push(dir==='long'
+   ?'Posisi menang rendah: long mengejar harga di '+posPct.toFixed(0)+'% range (dekat resistance). Panduan: jangan chase — tunggu pullback ke area diskon dekat '+lo+'–'+(lo+(hi-lo)*0.3).toFixed(2)+', atau lewati.'
+   :'Posisi menang rendah: short mengejar harga di '+posPct.toFixed(0)+'% range (dekat support). Panduan: jangan chase — tunggu rally ke area premium dekat '+(hi-(hi-lo)*0.3).toFixed(2)+'–'+hi+', atau lewati.');
+ else if(goodPos>50)guide.push('Lokasi di tengah range ('+posPct.toFixed(0)+'%) — odds belum optimal. Panduan: tunggu harga ke tepi range agar SL lebih dekat & RR lebih baik.');
+ // Tren (20) + konfirmasi (20)
+ const trend=+$('oTrend').value,conf=+$('oConf').value; // 20/10/0 -> fraksi /20
+ if(trend===0)guide.push('Melawan tren timeframe besar — odds turun. Panduan: butuh konfirmasi jauh lebih kuat + ukuran posisi lebih kecil, atau cari entry searah tren.');
+ else if(trend===10)guide.push('Tren besar sideways/tidak jelas — kurangi ekspektasi, TP jangan terlalu jauh.');
+ if(conf===0)guide.push('Belum ada konfirmasi (sweep/rejection/struktur). Panduan: tunggu konfirmasi dulu, entry antisipasi = menebak.');
+ else if(conf===10)guide.push('Konfirmasi masih lemah — tunggu penutupan candle konfirmasi sebelum entry.');
+ // RR (15)
+ const riskD=Math.abs(e-sl),rr=riskD?Math.abs(tp-e)/riskD:0;
+ let rrFrac=rr>=2?1:rr>=1.5?0.8:rr>=1?0.47:0.13;
+ const beWR=rr?100/(1+rr):100;
+ if(rr<prefs().minRR)guide.push('RR 1:'+rr.toFixed(2)+' di bawah RR minimum pilihanmu 1:'+prefs().minRR+': butuh winrate >'+beWR.toFixed(0)+'% hanya untuk impas. Panduan: perbaiki struktur (entry lebih dekat invalidasi / TP realistis) atau skip.');
+ if((dir==='long'&&sl>=e)||(dir==='short'&&sl<=e))guide.push('⚠️ Stop loss di sisi yang salah untuk arah '+dir+' — periksa lagi harga SL.');
+ // Rintangan menuju TP
+ if(!isNaN(obs)&&((dir==='long'&&obs>e&&tp>obs)||(dir==='short'&&obs<e&&tp<obs)))
+   guide.push('TP terhalang rintangan di '+obs+' sebelum target '+tp+'. Panduan: geser TP sebelum level itu, atau tunggu break + retest level tersebut dulu.');
+ // Konteks (20): volume 5 + fundamental 5 + news 5 + sesi 5
+ let ctxFrac=0;
+ if($('oVol').checked)ctxFrac+=0.25;else guide.push('Volume/momentum belum mendukung — entry melawan arus, odds lebih rendah.');
+ if($('oFund').checked)ctxFrac+=0.25;else guide.push('Fundamental belum searah/belum dicek — cek dulu apa yang kamu tradingkan.');
+ if($('oNews').checked)ctxFrac+=0.25;else guide.push('Ada/belum cek news berdampak tinggi ≤30 menit — jangan entry, cek kalender ekonomi.');
+ if($('oSession').checked)ctxFrac+=0.25;else guide.push('Di luar jam sesi rencana — entry di luar sesi = pelanggaran disiplin, odds turun.');
+ const P=prefs(),wSum=(P.wLoc+P.wTrend+P.wConf+P.wRR+P.wCtx)||1;
+ score=100*(locFrac*P.wLoc+(trend/20)*P.wTrend+(conf/20)*P.wConf+rrFrac*P.wRR+ctxFrac*P.wCtx)/wSum;
+ score=Math.round(Math.max(0,Math.min(100,score)));
+ // Estimasi peluang: blend skor + riwayat jurnal, dibatasi 5-85%
+ const histWR=Math.max(0,Math.min(100,+$('oHistWR').value||0)),histN=Math.max(0,+$('oHistN').value||0);
+ let p,note;
+ if(histN>=20){p=0.6*histWR+0.4*score;note='berdasarkan riwayat '+histN+' trade setup ini + skor posisi'}
+ else if(histN>=5){p=0.3*histWR+0.7*score;note='sampel riwayat baru '+histN+' trade — masih lemah, hati-hati'}
+ else{p=score;note='belum ada riwayat terbukti (sampel '+histN+' trade) — ini skor kualitas posisi, bukan peluang terbukti'}
+ p=Math.max(5,Math.min(85,p));
+ const expR=(p/100)*rr-(1-p/100),edge=p-beWR;
+ const cat=score>=P.thHigh?'<span class="ok">🟢 ODDS TINGGI</span>':score>=P.thHold?'<span class="warn">🟡 ODDS SEDANG — perbaiki dulu</span>':'<span class="bad">🔴 POSISI MENANG RENDAH — TAHAN / LEWATI</span>';
+ S.lastOdds={score:score,rr:rr,at:Date.now()};save();
+ $('oddsOut').innerHTML=cat+'\nSkor odds: '+score+'/100 (profil '+P.profile+', ambang tinggi ≥'+P.thHigh+', tahan <'+P.thHold+', RR min 1:'+P.minRR+') · Lokasi: '+posPct.toFixed(0)+'% dari range ('+lo+'–'+hi+')'+
+ '\nEstimasi peluang menang: ~'+p.toFixed(0)+'% ('+note+')'+
+ '\nWinrate impas untuk RR 1:'+rr.toFixed(2)+': >'+beWR.toFixed(0)+'% · Edge: '+(edge>=0?'+':'')+edge.toFixed(0)+'% · Expectancy: '+expR.toFixed(2)+'R/trade'+
+ (expR<=0?'\n<span class="bad">Expectancy negatif/impas — secara hitungan posisi ini tidak layak diambil.</span>':'')+
+ (guide.length?'\n\nPanduan perbaikan:\n• '+guide.join('\n• '):'\n\nPosisi, tren, konfirmasi & RR selaras. Tetap eksekusi sesuai rencana — odds tinggi bukan jaminan menang, loss tetap mungkin.')+
+ '\n\n<small>Skor odds = alat ukur kualitas posisi, bukan prediksi harga / jaminan profit.</small>';
+}
+
+
+function analyzeSL(){
+ const oddsV=parseFloat($('slOdds').value);
+ const loc=$('slLoc').value,trend=$('slTrend').value,conf=$('slConf').value,place=$('slPlace').value;
+ const checklist=$('slChecklist').checked,news=$('slNews').checked,emo=$('slEmotion').checked,over=$('slOver').checked;
+ const riskPct=parseFloat($('slRiskPct').value)||0;
+ const causes=[]; // [bobot, kategori, penyebab, pelajaran]
+ if(emo)causes.push([100,'Kesalahan proses','Entry didorong FOMO/revenge/emosi tidak stabil — keputusan diambil emosi, bukan rencana.','Ritual napas + cek emosi wajib; emosi <5/10 = tidak entry. Revenge setelah SL adalah cara tercepat menghabiskan akun.']);
+ if(over)causes.push([95,'Kesalahan proses','Entry saat overtrade / di luar jam sesi — di luar kondisi yang rencanamu dirancang untuknya.','Hormati batas entry harian & jam sesi; di luar itu mode belajar/jurnal saja.']);
+ if(!checklist)causes.push([90,'Kesalahan proses','Checklist gerbang tidak lolos penuh (alasan/invalidasi/fundamental/risiko belum beres) tapi entry tetap dipaksakan.','Tidak ada checklist = tidak ada entry. Tulis setup & invalidasi sebelum klik, bukan sesudah kena SL.']);
+ if(place==='none')causes.push([98,'Kesalahan eksekusi','Tidak pasang stop loss — kerugian tidak dibatasi sejak awal.','SL dipasang bersamaan dengan entry, selalu. Tanpa SL bukan trading, itu berharap.']);
+ if(place==='moved')causes.push([92,'Kesalahan eksekusi','SL digeser menjauh saat harga mendekat — invalidasi rencana dilanggar di tengah jalan.','SL hanya boleh digeser untuk mengunci profit sesuai rencana, tidak pernah menjauh karena takut loss.']);
+ if(loc==='chase')causes.push([85,'Kualitas posisi rendah','Mengejar harga di tepi range yang salah — lokasi entry membuat SL dekat level lawan dan ruang gerak kecil.','Tunggu pullback ke area diskon/premium; jangan chase. Posisi menang rendah dilewati, bukan dipaksakan.']);
+ if(loc==='mid')causes.push([55,'Kualitas posisi rendah','Entry di tengah range — tidak ada keunggulan lokasi, SL dan TP sama-sama tidak jelas.','Entry di tepi range agar invalidasi dekat dan RR masuk akal; tengah range = tunggu.']);
+ if(trend==='against')causes.push([75,'Kualitas posisi rendah','Melawan tren timeframe besar tanpa keunggulan yang cukup — arus utama melawan posisimu.','Utamakan searah tren besar; melawan tren butuh konfirmasi jauh lebih kuat + risiko lebih kecil, atau lewati.']);
+ if(conf==='none')causes.push([80,'Kualitas posisi rendah','Entry tanpa konfirmasi (sweep/rejection/struktur) — itu menebak titik balik, bukan mengikuti bukti.','Tunggu konfirmasi dulu. Antisipasi tanpa bukti adalah penyebab SL berulang paling umum.']);
+ if(conf==='weak')causes.push([45,'Kualitas posisi rendah','Konfirmasi masih lemah saat entry — bukti belum cukup untuk risiko yang diambil.','Tunggu penutupan candle konfirmasi; sabar satu candle lebih murah daripada satu SL.']);
+ if(place==='tight')causes.push([70,'Kesalahan eksekusi','SL terlalu sempit di dalam noise normal — harga menyentuhnya tanpa setup benar-benar invalid.','SL di luar invalidasi struktur + buffer noise; sesuaikan ukuran posisi agar risiko nominal tetap sama.']);
+ if(place==='obvious')causes.push([65,'Kesalahan eksekusi','SL persis di level likuiditas yang jelas — area yang memang sering disapu sebelum harga berbalik.','Tempatkan SL di luar level sweep yang wajar, atau tunggu sweep + rejection dulu baru entry.']);
+ if(news)causes.push([60,'Event news','News berdampak tinggi rilis saat posisi terbuka — volatilitas event menyapu SL yang secara struktur mungkin benar.','Alert 30 menit sebelum news: jangan entry menjelang rilis, dan pertimbangkan tutup/kurangi posisi sebelum event besar.']);
+ if(!isNaN(oddsV)&&oddsV<50)causes.push([78,'Kualitas posisi rendah','Skor odds saat entry hanya '+oddsV+'/100 (posisi menang rendah) — hasil ini sesuai yang sudah diperingatkan pengukur odds.','Skor di bawah ambang tahan = lewati. Perbaiki lokasi/konfirmasi/RR dulu, baru entry.']);
+ if(riskPct>2)causes.push([40,'Kesalahan eksekusi','Risiko '+riskPct+'% per entry terlalu besar — bukan penyebab arah harga, tapi membuat satu SL normal terasa menghancurkan dan memicu revenge.','Risiko ≤1–2% per entry agar rentetan loss normal tetap bisa dilewati tanpa panik.']);
+ causes.sort((a,b)=>b[0]-a[0]);
+ let html,cat,focus;
+ const processError=causes.some(c=>c[1]==='Kesalahan proses');
+ if(!causes.length||(causes[0][0]<50&&checklist&&!emo&&!over)){
+   cat='Loss normal secara statistik';
+   html='<span class="ok">✅ Ini loss normal — probabilitas, bukan kesalahanmu.</span>\nChecklist lolos, lokasi & konfirmasi beres, SL di invalidasi, risiko wajar'+(isNaN(oddsV)?'':' , odds '+oddsV+'/100')+'. Setup dengan peluang menang sekalipun 60–70% tetap kalah 3–4 dari 10 kali — kali ini gilirannya. Jangan mengubah strategi karena satu loss; nilai strategi dari sampel ≥20–30 trade di jurnal.';
+   focus='Tetap jalankan rencana yang sama; catat di jurnal dan lanjut hanya bila gerbang entry berikutnya lolos. Dilarang revenge / menaikkan risiko untuk "balas dendam".';
+ }else{
+   cat=causes[0][1];
+   html='<span class="bad">Penyebab utama ('+cat+'):</span> '+causes[0][2];
+   if(causes.length>1)html+='\n\nFaktor penyumbang:\n• '+causes.slice(1).map(c=>c[2]).join('\n• ');
+   html+='\n\nMarket bergerak seperti biasa — yang dianalisis di sini hanya hal yang bisa kamu kontrol, karena hanya itu yang bisa diperbaiki.';
+   focus=causes[0][3];
+ }
+ html+='\n\n🎯 1 fokus perbaikan entry berikutnya: '+focus;
+ html+='\n\nRefleksi jurnal: apa yang sebenarnya kamu ketahui sebelum entry, dan apa yang kamu abaikan? Tulis jawabannya sebelum entry lagi.';
+ if(processError)html+='\n<span class="warn">⏸️ Karena ada kesalahan proses: cooldown dulu. Tidak entry lagi sampai refleksi tertulis dan emosi stabil.</span>';
+ $('slOut').innerHTML=html;
+ S.slReviews=S.slReviews||[];
+ S.slReviews.push({day:today(),cat:cat,main:causes.length?causes[0][2]:'Loss normal',odds:isNaN(oddsV)?null:oddsV});
+ save();renderSL();
+}
+function renderSL(){
+ const el=$('slReviews');if(!el)return;
+ const r=(S.slReviews||[]).slice(-5).reverse();
+ el.innerHTML=r.map(x=>'<li>'+x.day+' · <b>'+x.cat+'</b>'+(x.odds!==null?' · odds '+x.odds:'')+'</li>').join('');
+}
+
+function breath(){let s=60;$('breathOut').textContent='Tarik napas… '+s+' dtk';
+ const iv=setInterval(()=>{s--;$('breathOut').textContent=s>0?('Napas pelan… '+s+' dtk'):'✅ Selesai. Cek emosi lagi sebelum entry.';if(s<=0)clearInterval(iv)},1000)}
+function risk(){
+ const bal=+$('bal').value,pct=+$('riskPct').value,e=+$('entryP').value,sl=+$('slP').value,tp=+$('tpP').value;
+ const riskAmt=bal*pct/100,perUnit=Math.abs(e-sl),qty=perUnit?riskAmt/perUnit:0,rr=perUnit?Math.abs(tp-e)/perUnit:0;
+ $('riskOut').innerHTML=`Risiko nominal: $${riskAmt.toFixed(2)} (${pct}% modal)\nUkuran posisi: ${qty.toFixed(4)} unit\nRR = 1 : ${rr.toFixed(2)} `+(rr>=1.5?'<span class="ok">✅ RR layak</span>':'<span class="bad">⛔ RR di bawah 1:1,5 — perbaiki TP/SL atau lewati</span>')+(pct>2?'\n<span class="warn">⚠️ Risiko >2% per entry berbahaya untuk bertahan.</span>':'');
+}
+function addNews(){if(!$('newsName').value||!$('newsTime').value)return;
+ S.news.push({name:$('newsName').value,time:$('newsTime').value});save()}
+function checkNews(){
+ $('newsList').innerHTML=S.news.map(n=>`<li>${n.name} — ${new Date(n.time).toLocaleString('id-ID')}</li>`).join('');
+ const soon=S.news.filter(n=>{const d=(new Date(n.time)-Date.now())/60000;return d>=-5&&d<=30});
+ if(soon.length)$('newsOut').innerHTML='<span class="bad">🚨 ALERT: news "'+soon[0].name+'" ≤30 menit lagi. Jangan entry, tunggu rilis + volatilitas reda.</span>';
+}
+setInterval(checkNews,30000);
+function propfirm(){
+ const fee=+$('pfFee').value,acc=+$('pfAcc').value,tgt=+$('pfTarget').value,dd=+$('pfDD').value,wr=+$('pfWR').value/100,rr=+$('pfRR').value;
+ const exp=wr*rr-(1-wr); // expectancy per 1R
+ const safeRisk=Math.min(0.5,dd/20);
+ const tradesNeeded=exp>0?Math.ceil(tgt/(safeRisk*exp)):Infinity;
+ $('pfOut').innerHTML=`Expectancy strategi: ${exp.toFixed(2)}R per trade `+(exp>0?'<span class="ok">(positif)</span>':'<span class="bad">(negatif — jangan beli challenge dulu)</span>')+
+ `\nRisiko aman/trade: ${safeRisk.toFixed(2)}% ($${(acc*safeRisk/100).toFixed(0)}) agar tahan ${Math.floor(dd/safeRisk)}x loss beruntun`+
+ `\nTarget $${(acc*tgt/100).toFixed(0)} ≈ ${isFinite(tradesNeeded)?tradesNeeded+' trade disiplin':'tidak tercapai dengan expectancy ini'}`+
+ `\nBiaya challenge $${fee} = ${(fee/acc*100).toFixed(1)}% akun. `+
+ (exp<=0?'<span class="bad">Rekomendasi: TUNDA. Perbaiki strategi di demo dulu.</span>':wr<0.4?'<span class="warn">Rekomendasi: hati-hati, winrate rendah = drawdown dalam.</span>':'<span class="ok">Rekomendasi: layak dipertimbangkan bila disiplin jurnal terbukti ≥30 trade demo.</span>');
+}
+function logTrade(){
+ const v=parseFloat($('tradeResult').value);if(isNaN(v))return;
+ S.trades.push({day:today(),asset:$('asset').value,result:v,reason:$('reason').value.slice(0,60)});
+ $('tradeResult').value='';save();
+}
+function resetDay(){S.trades=S.trades.filter(t=>t.day!==today());S.violations=0;save()}
+fillPrefs();render();renderSL();if(S.lastOdds)$('slOdds').value=S.lastOdds.score;
+</script></body></html>
